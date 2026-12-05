@@ -1,0 +1,448 @@
+================================================================================
+ПРОЕКТ МОДА ДЛЯ MINECRAFT FORGE 1.20.1: UAV & FPV DRONES MOD (uavmod)
+Включает: FPV-дрон, Шахед, Лютый, FP-1, Пусковую установку, Монитор, Звуки и 3D-модели (GeckoLib)
+================================================================================
+
+ИНСТРУКЦИЯ ПО СТРУКТУРЕ ПАПОК (внутри папки src/main/):
+- resources/META-INF/mods.toml
+- resources/assets/uavmod/sounds.json
+- resources/assets/uavmod/lang/ru_ru.json
+- resources/assets/uavmod/geo/ (сюда положить .geo.json модели из Blockbench)
+- resources/assets/uavmod/textures/entity/ (сюда положить .png текстуры дронов)
+- resources/assets/uavmod/sounds/ (сюда положить fpv_buzz.ogg и shahed_engine.ogg)
+- java/com/example/uavmod/UavMod.java
+- java/com/example/uavmod/entity/ModEntities.java
+- java/com/example/uavmod/entity/BaseDroneEntity.java
+- java/com/example/uavmod/item/ModItems.java
+- java/com/example/uavmod/item/DroneMonitorItem.java
+- java/com/example/uavmod/block/ModBlocks.java
+- java/com/example/uavmod/block/CatapultLauncherBlock.java
+- java/com/example/uavmod/client/ClientEvents.java
+
+================================================================================
+1. ФАЙЛ: src/main/resources/META-INF/mods.toml
+================================================================================
+modLoader="javafml"
+loaderVersion="[47,)"
+license="MIT"
+
+[[mods]]
+modId="uavmod"
+version="1.0.0"
+displayName="UAV & FPV Drones Mod"
+description='''Adds FPV drones, Shahed, Lyutyi, FP-1, Launchers and Control Monitor.'''
+
+[[dependencies.uavmod]]
+    modId="forge"
+    mandatory=true
+    versionRange="[47,)"
+    ordering="NONE"
+    side="BOTH"
+
+[[dependencies.uavmod]]
+    modId="minecraft"
+    mandatory=true
+    versionRange="[1.20.1,1.21)"
+    ordering="NONE"
+    side="BOTH"
+
+[[dependencies.uavmod]]
+    modId="geckolib"
+    mandatory=true
+    versionRange="[4.4,)"
+    ordering="AFTER"
+    side="BOTH"
+
+================================================================================
+2. ФАЙЛ: src/main/resources/assets/uavmod/sounds.json
+================================================================================
+{
+  "fpv_buzz": {
+    "subtitle": "subtitles.uavmod.fpv_buzz",
+    "sounds": [
+      {
+        "name": "uavmod:fpv_buzz",
+        "stream": false
+      }
+    ]
+  },
+  "shahed_engine": {
+    "subtitle": "subtitles.uavmod.shahed_engine",
+    "sounds": [
+      {
+        "name": "uavmod:shahed_engine",
+        "stream": false
+      }
+    ]
+  }
+}
+
+================================================================================
+3. ФАЙЛ: src/main/resources/assets/uavmod/lang/ru_ru.json
+================================================================================
+{
+  "item.uavmod.drone_monitor": "Монитор управления БПЛА",
+  "item.uavmod.fpv_drone_item": "FPV-дрон",
+  "item.uavmod.shahed_drone_item": "БПЛА Шахед",
+  "item.uavmod.lyutyi_drone_item": "БПЛА Лютый",
+  "item.uavmod.fp1_drone_item": "БПЛА FP-1",
+  "block.uavmod.catapult_launcher": "Пусковая установка (катапульта)",
+  "entity.uavmod.fpv_drone": "FPV-дрон",
+  "entity.uavmod.shahed_drone": "БПЛА Шахед",
+  "entity.uavmod.lyutyi_drone": "БПЛА Лютый",
+  "entity.uavmod.fp1_drone": "БПЛА FP-1"
+}
+
+================================================================================
+4. ФАЙЛ: src/main/java/com/example/uavmod/UavMod.java
+================================================================================
+package com.example.uavmod;
+
+import com.example.uavmod.block.ModBlocks;
+import com.example.uavmod.entity.ModEntities;
+import com.example.uavmod.item.ModItems;
+import com.example.uavmod.sound.ModSounds;
+import net.minecraftforge.eventbus.api.IEventBus;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
+import software.bernie.geckolib.GeckoLib;
+
+@Mod(UavMod.MOD_ID)
+public class UavMod {
+    public static final String MOD_ID = "uavmod";
+
+    public UavMod() {
+        GeckoLib.initialize();
+        IEventBus modEventBus = FMLJavaModLoadingContext.get().getModEventBus();
+
+        ModEntities.ENTITIES.register(modEventBus);
+        ModItems.ITEMS.register(modEventBus);
+        ModBlocks.BLOCKS.register(modEventBus);
+        ModSounds.SOUND_EVENTS.register(modEventBus);
+    }
+}
+
+================================================================================
+5. ФАЙЛ: src/main/java/com/example/uavmod/sound/ModSounds.java
+================================================================================
+package com.example.uavmod.sound;
+
+import com.example.uavmod.UavMod;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraftforge.registries.DeferredRegister;
+import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraftforge.registries.RegistryObject;
+
+public class ModSounds {
+    public static final DeferredRegister<SoundEvent> SOUND_EVENTS =
+            DeferredRegister.create(ForgeRegistries.SOUND_EVENTS, UavMod.MOD_ID);
+
+    public static final RegistryObject<SoundEvent> FPV_BUZZ = registerSoundEvent("fpv_buzz");
+    public static final RegistryObject<SoundEvent> SHAHED_ENGINE = registerSoundEvent("shahed_engine");
+
+    private static RegistryObject<SoundEvent> registerSoundEvent(String name) {
+        return SOUND_EVENTS.register(name, () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(UavMod.MOD_ID, name)));
+    }
+}
+
+================================================================================
+6. ФАЙЛ: src/main/java/com/example/uavmod/entity/ModEntities.java
+================================================================================
+package com.example.uavmod.entity;
+
+import com.example.uavmod.UavMod;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.MobCategory;
+import net.minecraftforge.registries.DeferredRegister;
+import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraftforge.registries.RegistryObject;
+
+public class ModEntities {
+    public static final DeferredRegister<EntityType<?>> ENTITIES =
+            DeferredRegister.create(ForgeRegistries.ENTITY_TYPES, UavMod.MOD_ID);
+
+    public static final RegistryObject<EntityType<BaseDroneEntity>> FPV_DRONE =
+            ENTITIES.register("fpv_drone", () -> EntityType.Builder.<BaseDroneEntity>of(
+                    (type, level) -> new BaseDroneEntity(type, level, 3.5F, 1.3D, true), MobCategory.MISC)
+                    .sized(0.6f, 0.3f).build("fpv_drone"));
+
+    public static final RegistryObject<EntityType<BaseDroneEntity>> SHAHED_DRONE =
+            ENTITIES.register("shahed_drone", () -> EntityType.Builder.<BaseDroneEntity>of(
+                    (type, level) -> new BaseDroneEntity(type, level, 10.0F, 0.9D, false), MobCategory.MISC)
+                    .sized(2.5f, 0.8f).build("shahed_drone"));
+
+    public static final RegistryObject<EntityType<BaseDroneEntity>> LYUTYI_DRONE =
+            ENTITIES.register("lyutyi_drone", () -> EntityType.Builder.<BaseDroneEntity>of(
+                    (type, level) -> new BaseDroneEntity(type, level, 12.0F, 1.0D, false), MobCategory.MISC)
+                    .sized(3.0f, 1.0f).build("lyutyi_drone"));
+
+    public static final RegistryObject<EntityType<BaseDroneEntity>> FP1_DRONE =
+            ENTITIES.register("fp1_drone", () -> EntityType.Builder.<BaseDroneEntity>of(
+                    (type, level) -> new BaseDroneEntity(type, level, 8.5F, 1.1D, false), MobCategory.MISC)
+                    .sized(2.2f, 0.7f).build("fp1_drone"));
+}
+
+================================================================================
+7. ФАЙЛ: src/main/java/com/example/uavmod/entity/BaseDroneEntity.java
+================================================================================
+package com.example.uavmod.entity;
+
+import com.example.uavmod.sound.ModSounds;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.MoverType;
+import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.entity.projectile.ProjectileUtil;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import software.bernie.geckolib.animatable.GeoEntity;
+import software.bernie.geckolib.core.animatable.instance.AnimatableInstanceCache;
+import software.bernie.geckolib.core.animation.AnimatableManager;
+import software.bernie.geckolib.core.animation.AnimationController;
+import software.bernie.geckolib.core.animation.RawAnimation;
+import software.bernie.geckolib.util.GeckoLibUtil;
+
+public class BaseDroneEntity extends Projectile implements GeoEntity {
+    private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
+    private float explosionPower;
+    private double speed;
+    private boolean isQuadcopter;
+    private int soundTickCounter = 0;
+
+    public BaseDroneEntity(EntityType<? extends Projectile> type, Level level) {
+        this(type, level, 4.0F, 0.8D, true);
+    }
+
+    public BaseDroneEntity(EntityType<? extends Projectile> type, Level level, float explosionPower, double speed, boolean isQuadcopter) {
+        super(type, level);
+        this.explosionPower = explosionPower;
+        this.speed = speed;
+        this.isQuadcopter = isQuadcopter;
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+
+        // Движение по вектору взгляда/курса
+        Vec3 lookVec = this.getLookAngle();
+        this.setDeltaMovement(lookVec.scale(speed));
+        this.move(MoverType.SELF, this.getDeltaMovement());
+
+        // Проигрывание звука двигателя каждые 20 тиков (1 секунда)
+        if (!this.level().isClientSide) {
+            soundTickCounter++;
+            if (soundTickCounter >= 20) {
+                soundTickCounter = 0;
+                this.level().playSound(null, this.getX(), this.getY(), this.getZ(),
+                        isQuadcopter ? ModSounds.FPV_BUZZ.get() : ModSounds.SHAHED_ENGINE.get(),
+                        SoundSource.HOSTILE, 2.0F, 1.0F);
+            }
+        }
+
+        // Проверка столкновений
+        HitResult hitResult = ProjectileUtil.getHitResultOnMoveVector(this, this::canHitEntity);
+        if (hitResult.getType() != HitResult.Type.MISS) {
+            this.onHit(hitResult);
+        }
+    }
+
+    @Override
+    protected void onHit(HitResult result) {
+        super.onHit(result);
+        if (!this.level().isClientSide) {
+            this.level().explode(this, this.getX(), this.getY(), this.getZ(), explosionPower, Level.ExplosionInteraction.TNT);
+            this.discard();
+        }
+    }
+
+    @Override
+    protected void defineSynchedData() {}
+
+    // Анимация винтов через GeckoLib
+    @Override
+    public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
+        controllers.add(new AnimationController<>(this, "controller", 0, state ->
+                state.setAndContinue(RawAnimation.begin().thenLoop("animation.drone.fly"))));
+    }
+
+    @Override
+    public AnimatableInstanceCache getAnimatableInstanceCache() {
+        return cache;
+    }
+}
+
+================================================================================
+8. ФАЙЛ: src/main/java/com/example/uavmod/item/ModItems.java
+================================================================================
+package com.example.uavmod.item;
+
+import com.example.uavmod.UavMod;
+import com.example.uavmod.block.ModBlocks;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.Item;
+import net.minecraftforge.registries.DeferredRegister;
+import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraftforge.registries.RegistryObject;
+
+public class ModItems {
+    public static final DeferredRegister<Item> ITEMS =
+            DeferredRegister.create(ForgeRegistries.ITEMS, UavMod.MOD_ID);
+
+    public static final RegistryObject<Item> DRONE_MONITOR =
+            ITEMS.register("drone_monitor", () -> new DroneMonitorItem(new Item.Properties().stacksTo(1)));
+
+    public static final RegistryObject<Item> CATAPULT_LAUNCHER_ITEM =
+            ITEMS.register("catapult_launcher", () -> new BlockItem(ModBlocks.CATAPULT_LAUNCHER.get(), new Item.Properties()));
+}
+
+================================================================================
+9. ФАЙЛ: src/main/java/com/example/uavmod/item/DroneMonitorItem.java
+================================================================================
+package com.example.uavmod.item;
+
+import com.example.uavmod.entity.BaseDroneEntity;
+import net.minecraft.client.Minecraft;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResultHolder;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import java.util.UUID;
+
+public class DroneMonitorItem extends Item {
+    public DroneMonitorItem(Properties properties) {
+        super(properties);
+    }
+
+    @Override
+    public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
+        ItemStack stack = player.getItemInHand(hand);
+
+        if (level.isClientSide) {
+            CompoundTag tag = stack.getTag();
+            if (tag != null && tag.hasUUID("LinkedDroneUUID")) {
+                UUID droneUUID = tag.getUUID("LinkedDroneUUID");
+                for (Entity entity : Minecraft.getInstance().level.entitiesForRendering()) {
+                    if (entity.getUUID().equals(droneUUID) && entity instanceof BaseDroneEntity drone) {
+                        Minecraft.getInstance().setCameraEntity(drone);
+                        player.displayClientMessage(Component.literal("Подключено к камере БПЛА. Нажмите Shift для выхода."), true);
+                        return InteractionResultHolder.success(stack);
+                    }
+                }
+            }
+            player.displayClientMessage(Component.literal("Привязанный дрон не найден или уничтожен."), true);
+        }
+        return InteractionResultHolder.sidedSuccess(stack, level.isClientSide());
+    }
+}
+
+================================================================================
+10. ФАЙЛ: src/main/java/com/example/uavmod/block/ModBlocks.java
+================================================================================
+package com.example.uavmod.block;
+
+import com.example.uavmod.UavMod;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraftforge.registries.DeferredRegister;
+import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraftforge.registries.RegistryObject;
+
+public class ModBlocks {
+    public static final DeferredRegister<Block> BLOCKS =
+            DeferredRegister.create(ForgeRegistries.BLOCKS, UavMod.MOD_ID);
+
+    public static final RegistryObject<Block> CATAPULT_LAUNCHER =
+            BLOCKS.register("catapult_launcher", () -> new CatapultLauncherBlock(BlockBehaviour.Properties.copy(Blocks.IRON_BLOCK).noOcclusion()));
+}
+
+================================================================================
+11. ФАЙЛ: src/main/java/com/example/uavmod/block/CatapultLauncherBlock.java
+================================================================================
+package com.example.uavmod.block;
+
+import com.example.uavmod.entity.BaseDroneEntity;
+import com.example.uavmod.entity.ModEntities;
+import com.example.uavmod.item.DroneMonitorItem;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.BlockHitResult;
+
+public class CatapultLauncherBlock extends Block {
+    public CatapultLauncherBlock(Properties properties) {
+        super(properties);
+    }
+
+    @Override
+    public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
+        if (!level.isClientSide && hand == InteractionHand.MAIN_HAND) {
+            ItemStack heldItem = player.getItemInHand(hand);
+
+            // Если в руке монитор — запускаем дрон и привязываем к монитору
+            if (heldItem.getItem() instanceof DroneMonitorItem) {
+                BaseDroneEntity drone = ModEntities.SHAHED_DRONE.get().create(level);
+                if (drone != null) {
+                    drone.moveTo(pos.getX() + 0.5, pos.getY() + 1.5, pos.getZ() + 0.5, player.getYRot(), -15.0F);
+                    level.addFreshEntity(drone);
+
+                    // Сохраняем UUID дрона в монитор
+                    heldItem.getOrCreateTag().putUUID("LinkedDroneUUID", drone.getUUID());
+                    player.displayClientMessage(Component.literal("БПЛА запущен с катапульты и привязан к монитору!"), true);
+                    return InteractionResult.SUCCESS;
+                }
+            } else {
+                player.displayClientMessage(Component.literal("Возьмите монитор управления в руку для запуска и привязки БПЛА."), true);
+            }
+        }
+        return InteractionResult.sidedSuccess(level.isClientSide);
+    }
+}
+
+================================================================================
+12. ФАЙЛ: src/main/java/com/example/uavmod/client/ClientEvents.java
+================================================================================
+package com.example.uavmod.client;
+
+import com.example.uavmod.UavMod;
+import com.example.uavmod.entity.BaseDroneEntity;
+import net.minecraft.client.Minecraft;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+
+@Mod.EventBusSubscriber(modid = UavMod.MOD_ID, value = Dist.CLIENT)
+public class ClientEvents {
+
+    @SubscribeEvent
+    public static void onClientTick(TickEvent.ClientTickEvent event) {
+        if (event.phase == TickEvent.Phase.END) {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc.player != null && mc.getCameraEntity() instanceof BaseDroneEntity drone) {
+                // Возврат камеры игроку при нажатии Shift или уничтожении дрона
+                if (mc.options.keyShift.isDown() || !drone.isAlive()) {
+                    mc.setCameraEntity(mc.player);
+                } else {
+                    // Передача поворотов мыши игрока дрону
+                    drone.setYRot(mc.player.getYRot());
+                    drone.setXRot(mc.player.getXRot());
+                }
+            }
+        }
+    }
+}
